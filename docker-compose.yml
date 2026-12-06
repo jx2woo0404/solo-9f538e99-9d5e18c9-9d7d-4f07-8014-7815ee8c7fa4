@@ -112,11 +112,36 @@ services:
       - ./scripts:/scripts:ro
     restart: "no"
 
+  # Dedicated standalone Redis for the eviction-policy drill. It is isolated
+  # from redis-1/2/3 (the slot-migration cluster): the web app drives this
+  # instance with per-run maxmemory/maxmemory-policy and FLUSHALL re-seeds.
+  drill-redis:
+    image: redis:8.12.1-alpine
+    command:
+      - redis-server
+      - --port
+      - "6379"
+      - --protected-mode
+      - "no"
+      - --appendonly
+      - "no"
+      - --save
+      - ""
+    ports:
+      - "16380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6379", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
   web:
     build: .
     depends_on:
       cluster-init:
         condition: service_completed_successfully
+      drill-redis:
+        condition: service_healthy
     environment:
       REDIS_NODES: "node1=redis-1:6379,node2=redis-2:6379,node3=redis-3:6379"
       SOURCE_NODE: node1
@@ -125,6 +150,9 @@ services:
       READ_TIMEOUT_MS: "1500"
       CONNECT_TIMEOUT_MS: "1500"
       MAX_BATCH_KEYS: "64"
+      DRILL_REDIS_HOST: "drill-redis"
+      DRILL_REDIS_PORT: "6379"
+      DRILL_STEP_DELAY_MS: "60"
     ports:
       - "8080:8080"
     healthcheck:

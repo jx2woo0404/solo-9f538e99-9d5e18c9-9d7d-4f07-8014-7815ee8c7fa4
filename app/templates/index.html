@@ -52,7 +52,59 @@
       </table>
     </div>
   </section>
+
+  <section class="panel ev-panel" id="eviction">
+    <h2>会话库淘汰策略演练 · allkeys-lru vs volatile-lru</h2>
+    <p class="sub">值班员在此填写内存上限、选一条常访问样例会话；后端在<b>与迁槽集群隔离的独立演练 Redis（drill-redis）</b>上，
+      用同一个上限、同一批「带 TTL 会话 + 无 TTL 账号会话索引」和同一套访问/新增顺序各跑一轮。
+      样例 TTL 为 7200s，试跑数秒内不会自然到期。页面逐步列出实际淘汰的键、OOM 拒写和访问热度。</p>
+
+    <form id="ev-form" class="ev-form">
+      <div class="ev-field">
+        <label for="ev-cap-value">内存上限 maxmemory（两/轮共用）</label>
+        <div class="ev-cap-row">
+          <input id="ev-cap-value" type="number" min="1" step="1" value="1080" required>
+          <select id="ev-cap-unit" aria-label="容量单位">
+            <option value="kib" selected>KiB</option>
+            <option value="mib">MiB</option>
+            <option value="bytes">字节</option>
+          </select>
+        </div>
+        <div class="ev-presets" id="ev-presets">
+          <button type="button" data-kib="1024">1024 KiB（偏紧）</button>
+          <button type="button" data-kib="1060">1060 KiB</button>
+          <button type="button" data-kib="1080" class="preset-rec">1080 KiB 推荐</button>
+          <button type="button" data-kib="1120">1120 KiB</button>
+          <button type="button" data-kib="1280">1280 KiB（宽松）</button>
+          <button type="button" data-kib="2048">2 MiB（很宽松）</button>
+        </div>
+      </div>
+      <div class="ev-field">
+        <label for="ev-hot">常访问样例会话（访问脚本会对它做 4 次强化读取）</label>
+        <select id="ev-hot"></select>
+      </div>
+      <div class="ev-field ev-field-narrow">
+        <label for="ev-delay">步间节奏 (ms)</label>
+        <input id="ev-delay" type="number" min="0" max="2000" step="10" value="60">
+      </div>
+      <div class="ev-actions">
+        <button id="ev-run" type="submit" class="primary">开始两轮试跑</button>
+        <button id="ev-health-btn" type="button" class="ghost">检测演练 Redis</button>
+        <span id="ev-health-pill" class="pill ev-health">未检测</span>
+      </div>
+    </form>
+
+    <div id="ev-banner"></div>
+    <div id="ev-progress" class="ev-progress hidden"></div>
+    <div id="ev-results"></div>
+
+    <details class="ev-how">
+      <summary>演练数据与操作脚本（两轮完全一致）</summary>
+      <ul id="ev-script-info" class="ev-script-list"></ul>
+    </details>
+  </section>
 </main>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
+<script src="{{ url_for('static', filename='eviction.js') }}"></script>
 </body>
 </html>

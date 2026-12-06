@@ -1,5 +1,6 @@
 #!/bin/sh
-# Local (no-Docker) harness for the demo: 3 cluster nodes on 7001-7003 and
+# Local (no-Docker) harness for the demo: 3 cluster nodes on 7001-7003, an
+# isolated standalone drill Redis on 6390 for the eviction-policy panel, and
 # the Flask app on 8080. Mirrors docker-compose.yml so the same assertions
 # can be exercised on a machine without Docker.
 set -eu
@@ -10,18 +11,21 @@ PYTHON="${PYTHON:-python3}"
 ROOT="${ROOT:-/tmp/cluster-demo}"
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PORTS="7001 7002 7003"
+DRILL_PORT="${DRILL_PORT:-6390}"
+DRILL_STEP_DELAY_MS="${DRILL_STEP_DELAY_MS:-60}"
 
 mkdir -p "$ROOT"
 # Stop anything left over from a previous run, by port and by data dir.
-for port in $PORTS; do
+for port in $PORTS "$DRILL_PORT"; do
   "$REDIS_CLI" -p "$port" shutdown nosave >/dev/null 2>&1 || true
 done
 if [ -f "$ROOT/web.pid" ]; then
   kill "$(cat "$ROOT/web.pid")" >/dev/null 2>&1 || true
 fi
 pkill -f "node-700[123]" >/dev/null 2>&1 || true
+pkill -f "drill-node-$DRILL_PORT" >/dev/null 2>&1 || true
 sleep 0.8
-for port in $PORTS; do
+for port in $PORTS "$DRILL_PORT"; do
   if "$REDIS_CLI" -p "$port" ping >/dev/null 2>&1; then
     echo "port $port still occupied" >&2
     exit 1
@@ -88,11 +92,35 @@ for key in "{account}:1000" "{account}:1001"; do
   fi
 done
 
+# Standalone drill Redis for the eviction-policy panel. It is deliberately
+# separate from the 7001-7003 migration cluster and carries no persistence.
+drill_dir="$ROOT/drill-node-$DRILL_PORT"
+rm -rf "$drill_dir"
+mkdir -p "$drill_dir"
+"$REDIS_SERVER" \
+  --port "$DRILL_PORT" \
+  --bind 127.0.0.1 \
+  --protected-mode no \
+  --save '' \
+  --appendonly no \
+  --dir "$drill_dir" \
+  --pidfile "$drill_dir/redis.pid" \
+  --daemonize yes \
+  --logfile "$drill_dir/redis.log"
+for _ in $(seq 1 50); do
+  "$REDIS_CLI" -p "$DRILL_PORT" ping >/dev/null 2>&1 && break
+  sleep 0.2
+done
+"$REDIS_CLI" -p "$DRILL_PORT" ping >/dev/null
+echo "drill redis up on 127.0.0.1:$DRILL_PORT"
+
 cd "$APP_DIR"
 REDIS_NODES="node1=127.0.0.1:7001,node2=127.0.0.1:7002,node3=127.0.0.1:7003" \
 SOURCE_NODE=node1 TARGET_NODE=node2 \
 SAMPLE_KEYS="{account}:1000,{account}:1001" \
 READ_TIMEOUT_MS=1500 CONNECT_TIMEOUT_MS=1500 \
+DRILL_REDIS_HOST=127.0.0.1 DRILL_REDIS_PORT="$DRILL_PORT" \
+DRILL_STEP_DELAY_MS="$DRILL_STEP_DELAY_MS" \
 PYTHONPATH="$APP_DIR" \
 nohup "$PYTHON" -m flask --app app.web:app run --host 127.0.0.1 --port 8080 \
   >"$ROOT/web.log" 2>&1 &
