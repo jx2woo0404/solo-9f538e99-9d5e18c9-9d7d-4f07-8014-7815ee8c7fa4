@@ -1,0 +1,139 @@
+services:
+  redis-1:
+    image: redis:8.12.1-alpine
+    command:
+      - redis-server
+      - --port
+      - "6379"
+      - --cluster-enabled
+      - "yes"
+      - --cluster-config-file
+      - nodes.conf
+      - --cluster-node-timeout
+      - "5000"
+      - --appendonly
+      - "no"
+      - --save
+      - ""
+      - --protected-mode
+      - "no"
+      - --cluster-bus-port-protected-mode
+      - "no"
+      - --dir
+      - /data
+    ports:
+      - "7001:6379"
+      - "17001:16379"
+    volumes:
+      - redis1:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6379", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  redis-2:
+    image: redis:8.12.1-alpine
+    command:
+      - redis-server
+      - --port
+      - "6379"
+      - --cluster-enabled
+      - "yes"
+      - --cluster-config-file
+      - nodes.conf
+      - --cluster-node-timeout
+      - "5000"
+      - --appendonly
+      - "no"
+      - --save
+      - ""
+      - --protected-mode
+      - "no"
+      - --cluster-bus-port-protected-mode
+      - "no"
+      - --dir
+      - /data
+    ports:
+      - "7002:6379"
+      - "17002:16379"
+    volumes:
+      - redis2:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6379", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  redis-3:
+    image: redis:8.12.1-alpine
+    command:
+      - redis-server
+      - --port
+      - "6379"
+      - --cluster-enabled
+      - "yes"
+      - --cluster-config-file
+      - nodes.conf
+      - --cluster-node-timeout
+      - "5000"
+      - --appendonly
+      - "no"
+      - --save
+      - ""
+      - --protected-mode
+      - "no"
+      - --cluster-bus-port-protected-mode
+      - "no"
+      - --dir
+      - /data
+    ports:
+      - "7003:6379"
+      - "17003:16379"
+    volumes:
+      - redis3:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6379", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  cluster-init:
+    image: redis:8.12.1-alpine
+    depends_on:
+      redis-1:
+        condition: service_healthy
+      redis-2:
+        condition: service_healthy
+      redis-3:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/scripts/cluster-init.sh"]
+    volumes:
+      - ./scripts:/scripts:ro
+    restart: "no"
+
+  web:
+    build: .
+    depends_on:
+      cluster-init:
+        condition: service_completed_successfully
+    environment:
+      REDIS_NODES: "node1=redis-1:6379,node2=redis-2:6379,node3=redis-3:6379"
+      SOURCE_NODE: node1
+      TARGET_NODE: node2
+      SAMPLE_KEYS: "{account}:1000,{account}:1001"
+      READ_TIMEOUT_MS: "1500"
+      CONNECT_TIMEOUT_MS: "1500"
+      MAX_BATCH_KEYS: "64"
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  redis1:
+  redis2:
+  redis3:

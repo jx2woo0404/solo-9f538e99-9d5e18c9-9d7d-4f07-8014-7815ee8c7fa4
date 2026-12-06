@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Redis Cluster 迁槽并发读取演示</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<main>
+  <h1>Redis Cluster 迁槽并发读取</h1>
+  <p class="sub">同槽样例键在迁槽过程中并发 GET：ASK 走导入节点，MOVED 更新槽归属；一次读取的总时限涵盖所有重定向。</p>
+
+  <section class="panel">
+    <h2>集群与阶段</h2>
+    <div class="grid">
+      <div><span class="label">阶段</span><span id="phase" class="pill">…</span></div>
+      <div><span class="label">槽</span><span id="slot">…</span></div>
+      <div><span class="label">当前归属</span><span id="owner">…</span></div>
+      <div><span class="label">读取时限</span><span id="timeout">…</span></div>
+    </div>
+    <div id="nodes" class="nodes"></div>
+    <div class="actions">
+      <button id="btn-migrate">迁移下一个键</button>
+      <button id="btn-commit" class="primary">提交槽归属</button>
+      <button id="btn-reset" class="ghost">重置演示</button>
+    </div>
+    <ul id="keys" class="keys"></ul>
+    <ul id="log" class="log"></ul>
+  </section>
+
+  <section class="panel">
+    <h2>并发读取</h2>
+    <form id="read-form">
+      <label>键名（逗号或换行分隔，须同槽）
+        <textarea id="keys-input" rows="3">{account}:1000, {account}:1001, {account}:does-not-exist</textarea>
+      </label>
+      <div class="row">
+        <label class="inline">总时限 (ms)
+          <input id="timeout-input" type="number" min="50" max="30000" step="50" value="1500">
+        </label>
+        <button type="submit">并发 GET</button>
+      </div>
+    </form>
+    <div id="summary" class="summary hidden"></div>
+    <div class="table-wrap">
+      <table id="results" class="hidden">
+        <thead>
+          <tr><th>键</th><th>槽</th><th>结果</th><th>值 / 错误</th><th>实际路径</th><th>连接数</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
